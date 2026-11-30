@@ -2,6 +2,13 @@
 
 一个本地可跑的单页作品集站点：首页是「拉脸」互动 Hero，作品页收 51 件作品，另有 3 个项目详情页和关于页。
 
+线上地址：https://baojixiaocan.github.io/hucan-portfolio/
+
+> 站点用 hash 路由（`#/work`、`#/p/liying`），因此放在 GitHub Pages 的子路径下不需要 404 回退。
+> 部署方式：`npm run build:pages` 产出 `../deploy`，推到 `gh-pages` 分支，Pages 源设为该分支。
+> 资源路径全部经过 `src/content.ts` 的 `asset()`，自动带 `BASE_URL`，改仓库名时只需同步 base。
+
+
 ## 跑起来
 
 ```bash
