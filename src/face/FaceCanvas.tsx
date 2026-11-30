@@ -70,18 +70,12 @@ export function FaceCanvas({stageRef, discColor, onMood}: Props) {
     };
 
     (async () => {
-      const keys = Object.keys(faces) as FaceKey[];
-      const loaded = await Promise.all(keys.map((k) => load(faces[k].src)));
+      // Base face first: it is the only texture needed to paint the hero.
+      const base = await load(faces.base.src);
       if (disposed) return;
-      const base = loaded[0];
       if (!base) return setFailed(true);
-      // Expressions that fail to load fall back to the base face.
-      const images = new Map<string, HTMLImageElement>();
-      const available = new Set<FaceKey>();
-      keys.forEach((k, i) => {
-        images.set(k, loaded[i] ?? base);
-        if (loaded[i]) available.add(k);
-      });
+      const images = new Map<string, HTMLImageElement>([['base', base]]);
+      const available = new Set<FaceKey>(['base']);
 
       try {
         engine = new FaceEngine(canvas, images, 'base', discColor);
@@ -92,6 +86,37 @@ export function FaceCanvas({stageRef, discColor, onMood}: Props) {
       layout();
       e.start();
       e.warm();
+
+      // The other 13 expressions stream in afterwards, grabs and gaze first,
+      // so the hero paints without waiting on ~800 KB of variants. The queue
+      // waits for the page to finish loading (or the first grab) before it
+      // starts, so it never competes with fonts and the first paint.
+      const priority: FaceKey[] = ['g_grimace', 'g_ouch', 'g_squish', 'x_cross', 'l_left', 'l_right', 'x_shock'];
+      const all = Object.keys(faces) as FaceKey[];
+      const queue = [...priority, ...all.filter((k) => k !== 'base' && !priority.includes(k))];
+      let started = false;
+      const runQueue = () => {
+        if (started) return;
+        started = true;
+        (async () => {
+          for (const k of queue) {
+            if (disposed || engine !== e) return;
+            const img = await load(faces[k].src);
+            if (disposed || !img) continue;
+            images.set(k, img);
+            available.add(k);
+            e.addFaces(new Map([[k, img]]));
+          }
+        })();
+      };
+      const idle = () => {
+        if ('requestIdleCallback' in window) {
+          (window as unknown as {requestIdleCallback: (cb: () => void, o?: {timeout: number}) => void}).requestIdleCallback(runQueue, {timeout: 5000});
+        } else setTimeout(runQueue, 1200);
+      };
+      if (document.readyState === 'complete') idle();
+      else window.addEventListener('load', idle, {once: true});
+      hit.addEventListener('pointerdown', runQueue, {once: true});
 
       // --- director -------------------------------------------------------
       let face: FaceKey = 'base';
@@ -236,6 +261,8 @@ export function FaceCanvas({stageRef, discColor, onMood}: Props) {
       io.observe(canvas);
 
       cleanups.push(() => {
+        window.removeEventListener('load', idle);
+        hit.removeEventListener('pointerdown', runQueue);
         hit.removeEventListener('pointerdown', onDown);
         hit.removeEventListener('pointermove', onMove);
         hit.removeEventListener('pointerup', onUp);

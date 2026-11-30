@@ -264,6 +264,15 @@ export class FaceEngine {
     return tex;
   }
 
+  /** Add expressions that finished downloading after the engine started. */
+  addFaces(extra: Map<string, HTMLImageElement>) {
+    extra.forEach((img, key) => {
+      if (this.images.has(key) && this.textures.has(key)) return;
+      this.images.set(key, img);
+    });
+    this.warm();
+  }
+
   /** Upload the remaining expressions one per idle slot so the first swap never hitches. */
   warm() {
     const keys = [...this.images.keys()].filter((k) => !this.textures.has(k));
